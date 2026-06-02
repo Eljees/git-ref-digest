@@ -2,12 +2,16 @@
 
 Turn two git refs into a readable change summary.
 
+It is built for quick review, release prep, and "what actually changed?" moments.
+
 ## What it reports
 
 - What changed
 - Which modules or folders were touched
 - Potential risk areas
 - What to test next
+- Commit trail between the refs
+- Change mix by file status
 
 ## Usage
 
@@ -22,9 +26,17 @@ Examples:
 node git-ref-digest.mjs main HEAD
 node git-ref-digest.mjs origin/main feature/login-flow
 node git-ref-digest.mjs v1.2.0 HEAD --json
+node git-ref-digest.mjs main HEAD --cwd /path/to/repo
 ```
+
+## Output Shape
+
+- `Overview` gives the raw diff stat
+- `Change Mix` shows how much was added, modified, renamed, or deleted
+- `Commit Trail` lists the commits in the range
+- `Impacted Modules` groups files by folder so you can scan the blast radius quickly
+- `Possible Risks` and `Suggested Tests` are rule-based, local, and easy to extend
 
 ## Why it is useful
 
 This tool is built for fast review and release prep. It keeps the summary local to the repository so you can inspect the impact of a branch without relying on an external service.
-

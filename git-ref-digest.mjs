@@ -7,6 +7,7 @@ function parseArgs(argv) {
     base: null,
     head: null,
     json: false,
+    cwd: process.cwd(),
   };
 
   const positional = [];
@@ -16,6 +17,9 @@ function parseArgs(argv) {
       args.json = true;
     } else if (current === '--help') {
       args.help = true;
+    } else if (current === '--cwd' && argv[i + 1]) {
+      args.cwd = argv[i + 1];
+      i += 1;
     } else {
       positional.push(current);
     }
@@ -25,12 +29,12 @@ function parseArgs(argv) {
   return args;
 }
 
-function git(args) {
-  return execFileSync('git', args, { encoding: 'utf8' });
+function git(args, cwd = process.cwd()) {
+  return execFileSync('git', args, { encoding: 'utf8', cwd });
 }
 
-function verifyRef(ref) {
-  return git(['rev-parse', '--verify', `${ref}^{commit}`]).trim();
+function verifyRef(ref, cwd = process.cwd()) {
+  return git(['rev-parse', '--verify', `${ref}^{commit}`], cwd).trim();
 }
 
 function parseNameStatus(output) {
@@ -47,6 +51,15 @@ function parseNameStatus(output) {
     });
   }
   return files;
+}
+
+function changeType(status) {
+  if (status.startsWith('A')) return 'added';
+  if (status.startsWith('M')) return 'modified';
+  if (status.startsWith('D')) return 'deleted';
+  if (status.startsWith('R')) return 'renamed';
+  if (status.startsWith('C')) return 'copied';
+  return 'other';
 }
 
 function topLevelKey(filePath) {
@@ -85,6 +98,21 @@ function buildModuleMap(files) {
     .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
 }
 
+function buildChangeCounts(files) {
+  const counts = new Map([
+    ['added', 0],
+    ['modified', 0],
+    ['deleted', 0],
+    ['renamed', 0],
+    ['copied', 0],
+    ['other', 0],
+  ]);
+  for (const file of files) {
+    counts.set(changeType(file.status), (counts.get(changeType(file.status)) || 0) + 1);
+  }
+  return [...counts.entries()].filter(([, count]) => count > 0);
+}
+
 function hasAny(files, matcher) {
   return files.some((file) => matcher(file.path));
 }
@@ -113,6 +141,9 @@ function suggestRisks(files) {
   if (files.length > 20) {
     risks.push('Large change sets are easier to under-test because impact fans out across multiple surfaces.');
   }
+  if (hasAny(files, (path) => /^public\//.test(path) || /^assets\//.test(path))) {
+    risks.push('Static assets can look fine in diff stats while still breaking path resolution or packaging.');
+  }
   return risks;
 }
 
@@ -132,6 +163,9 @@ function suggestTests(files) {
   if (hasAny(files, (path) => /\.(test|spec)\./.test(path))) {
     tests.add('Run the targeted test file and the surrounding suite.');
   }
+  if (hasAny(files, (path) => /^public\//.test(path) || /^assets\//.test(path))) {
+    tests.add('Open the affected UI and confirm the assets render at runtime.');
+  }
   return [...tests];
 }
 
@@ -143,6 +177,7 @@ function formatSummary({
   stat,
   files,
   modules,
+  changeCounts,
   risks,
   tests,
 }) {
@@ -152,14 +187,33 @@ function formatSummary({
   lines.push(`- Compared refs: \`${base}\` -> \`${head}\``);
   lines.push(`- Merge base: \`${mergeBase}\``);
   lines.push(`- Commits in range: ${commits.length}`);
+  lines.push(`- Changed files: ${files.length}`);
   lines.push('');
   lines.push('## Overview');
   lines.push(stat.trim() || '- No file changes detected.');
   lines.push('');
+  lines.push('## Change Mix');
+  for (const [kind, count] of changeCounts) {
+    lines.push(`- ${kind}: ${count}`);
+  }
+  lines.push('');
+  lines.push('## Commit Trail');
+  if (commits.length === 0) {
+    lines.push('- No commits found in the selected range.');
+  } else {
+    for (const commit of commits.slice(0, 12)) {
+      lines.push(`- ${commit}`);
+    }
+    if (commits.length > 12) {
+      lines.push(`- ...and ${commits.length - 12} more`);
+    }
+  }
+  lines.push('');
   lines.push('## Changed Files');
   for (const file of files) {
     const suffix = file.previousPath ? ` from \`${file.previousPath}\`` : '';
-    lines.push(`- \`${file.status}\` \`${file.path}\`${suffix}`);
+    const arrow = file.previousPath ? ` -> \`${file.path}\`` : '';
+    lines.push(`- \`${file.status}\` \`${file.previousPath || file.path}\`${arrow}${suffix && !arrow ? suffix : ''}`);
   }
   lines.push('');
   lines.push('## Impacted Modules');
@@ -183,7 +237,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || !args.base || !args.head) {
     console.log([
-      'Usage: git-ref-digest <base> <head> [--json]',
+      'Usage: git-ref-digest <base> <head> [--json] [--cwd <repo>]',
       '',
       'Examples:',
       '  git-ref-digest main HEAD',
@@ -194,24 +248,28 @@ function main() {
 
   const base = args.base;
   const head = args.head;
-  verifyRef(base);
-  verifyRef(head);
-  const mergeBase = git(['merge-base', base, head]).trim();
-  const commits = git(['log', '--oneline', '--no-merges', `${mergeBase}..${head}`]).trim().split('\n').filter(Boolean);
-  const nameStatus = git(['diff', '--find-renames', '--name-status', `${mergeBase}..${head}`]);
-  const stat = git(['diff', '--stat', `${mergeBase}..${head}`]);
+  const cwd = args.cwd;
+  verifyRef(base, cwd);
+  verifyRef(head, cwd);
+  const mergeBase = git(['merge-base', base, head], cwd).trim();
+  const commits = git(['log', '--oneline', '--no-merges', `${mergeBase}..${head}`], cwd).trim().split('\n').filter(Boolean);
+  const nameStatus = git(['diff', '--find-renames', '--name-status', `${mergeBase}..${head}`], cwd);
+  const stat = git(['diff', '--stat', `${mergeBase}..${head}`], cwd);
   const files = parseNameStatus(nameStatus);
   const modules = buildModuleMap(files);
+  const changeCounts = buildChangeCounts(files);
   const risks = suggestRisks(files);
   const tests = suggestTests(files);
   const summary = {
     base,
     head,
+    cwd,
     mergeBase,
     commits,
     stat,
     files,
     modules,
+    changeCounts,
     risks,
     tests,
   };
