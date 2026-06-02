@@ -1,0 +1,13 @@
+{
+  "name": "git-ref-digest",
+  "version": "0.1.0",
+  "description": "Summarize git ref differences into changed modules, risks, and test suggestions.",
+  "type": "module",
+  "bin": {
+    "git-ref-digest": "./git-ref-digest.mjs"
+  },
+  "scripts": {
+    "start": "node ./git-ref-digest.mjs",
+    "digest": "node ./git-ref-digest.mjs"
+  }
+}
