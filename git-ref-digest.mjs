@@ -76,6 +76,7 @@ function topLevelKey(filePath) {
 }
 
 function humanizeKey(key) {
+  if (!key.includes('/')) return key;
   return key
     .split('/')
     .map((part) => part.replace(/[-_]/g, ' '))
@@ -111,6 +112,10 @@ function buildChangeCounts(files) {
     counts.set(changeType(file.status), (counts.get(changeType(file.status)) || 0) + 1);
   }
   return [...counts.entries()].filter(([, count]) => count > 0);
+}
+
+function topEntry(entries) {
+  return entries[0] || null;
 }
 
 function hasAny(files, matcher) {
@@ -181,6 +186,10 @@ function formatSummary({
   risks,
   tests,
 }) {
+  const topModule = topEntry(modules);
+  const topChange = topEntry(changeCounts);
+  const latestCommit = commits[0] || null;
+  const oldestCommit = commits[commits.length - 1] || null;
   const lines = [];
   lines.push(`# Git Ref Digest`);
   lines.push('');
@@ -188,6 +197,24 @@ function formatSummary({
   lines.push(`- Merge base: \`${mergeBase}\``);
   lines.push(`- Commits in range: ${commits.length}`);
   lines.push(`- Changed files: ${files.length}`);
+  lines.push('');
+  lines.push('## Quick Take');
+  if (topModule) {
+    lines.push(`- Largest module: ${humanizeKey(topModule.key)} (${topModule.count} ${topModule.count === 1 ? 'file' : 'files'})`);
+  } else {
+    lines.push('- Largest module: n/a');
+  }
+  if (topChange) {
+    lines.push(`- Dominant change type: ${topChange[0]} (${topChange[1]})`);
+  } else {
+    lines.push('- Dominant change type: n/a');
+  }
+  if (latestCommit) {
+    lines.push(`- Latest commit: ${latestCommit}`);
+  }
+  if (oldestCommit && oldestCommit !== latestCommit) {
+    lines.push(`- Earliest commit in range: ${oldestCommit}`);
+  }
   lines.push('');
   lines.push('## Overview');
   lines.push(stat.trim() || '- No file changes detected.');

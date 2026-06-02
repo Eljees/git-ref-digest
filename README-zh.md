@@ -33,11 +33,19 @@ node git-ref-digest.mjs main HEAD --cwd /path/to/repo
 
 ## 输出结构
 
+- `Quick Take` 先给最高信号的结论
 - `Overview` 展示原始 diff stat
 - `Change Mix` 展示新增、修改、重命名、删除的数量
 - `Commit Trail` 展示范围内的提交
 - `Impacted Modules` 按目录聚类，方便快速看影响面
 - `Possible Risks` 和 `Suggested Tests` 都是本地规则，容易继续扩展
+
+## 更多
+
+- [规则说明](docs/rules.md)
+- [如何阅读摘要](docs/reading-the-report.md)
+- [示例摘要](examples/sample-digest.md)
+- [示例 Quick Take](examples/sample-quick-take.md)
 
 ## 为什么有用
 

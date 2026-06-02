@@ -33,11 +33,19 @@ node git-ref-digest.mjs main HEAD --cwd /path/to/repo
 
 ## Output Shape
 
+- `Quick Take` gives you the highest-signal summary first
 - `Overview` gives the raw diff stat
 - `Change Mix` shows how much was added, modified, renamed, or deleted
 - `Commit Trail` lists the commits in the range
 - `Impacted Modules` groups files by folder so you can scan the blast radius quickly
 - `Possible Risks` and `Suggested Tests` are rule-based, local, and easy to extend
+
+## More
+
+- [Rules](docs/rules.md)
+- [Reading the report](docs/reading-the-report.md)
+- [Sample digest](examples/sample-digest.md)
+- [Sample quick take](examples/sample-quick-take.md)
 
 ## Why it is useful
 
